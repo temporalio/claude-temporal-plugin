@@ -65,7 +65,8 @@ service:
 ```bash
 aws lambda update-function-configuration \
   --function-name <your-function-name> \
-  --tracing-config Mode=Active
+  --tracing-config Mode=Active \
+  --query FunctionArn --output text
 ```
 
 ## Required IAM permissions

@@ -138,6 +138,12 @@ CMD ["node", "dist/worker.js"]
 ```
 
 ```gitignore
+#!include:.gitignore
+.env
+.env.*
+*.pem
+*.key
+temporal.toml
 .git
 .gitignore
 .idea

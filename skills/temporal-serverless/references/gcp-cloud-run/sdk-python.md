@@ -145,13 +145,19 @@ FROM python:3.13-slim
 COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir /wheels/* && rm -rf /wheels
 WORKDIR /app
-COPY . .
+COPY *.py ./
 CMD ["python", "-m", "worker"]
 ```
 
-Use this `.gcloudignore`:
+Copy only the source, never `COPY . .`, so nothing else in the folder reaches the image. Use this `.gcloudignore`:
 
 ```gitignore
+#!include:.gitignore
+.env
+.env.*
+*.pem
+*.key
+temporal.toml
 .git
 .gitignore
 .idea

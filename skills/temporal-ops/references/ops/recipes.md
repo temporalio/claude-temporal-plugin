@@ -45,10 +45,10 @@ tcld apikey create \
     --name <key_name> \
     --description "<description>" \
     --duration <duration> \
-    --service-account-id <service-account-id>
+    --service-account-id <service-account-id> > <key_file>
 ```
 
-Save the returned key secret.
+`<key_file>` holds the key secret.
 
 ### Step 4: Verify connectivity
 
@@ -213,7 +213,7 @@ For diagnosing *why* a specific workflow is stuck (pending activities, pending c
    ```bash
    tcld apikey create --name <name> \
        --description "<description>" \
-       --duration <duration>
+       --duration <duration> > <key_file>
    ```
 
    Or for a Service Account:
@@ -223,12 +223,12 @@ For diagnosing *why* a specific workflow is stuck (pending activities, pending c
        --name <name> \
        --description "<description>" \
        --duration <duration> \
-       --service-account-id <service-account-id>
+       --service-account-id <service-account-id> > <key_file>
    ```
 
    You may reuse key names.
 
-   Save the returned key secret -- it is only shown once.
+   `<key_file>` holds the key secret -- it is only shown once.
 
 2. Verify both the original and new key function properly:
 

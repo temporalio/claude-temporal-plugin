@@ -187,6 +187,12 @@ CMD ["dotnet", "MyWorker.dll"]
 Save the following alongside the Dockerfile as `.gcloudignore`. The Dockerfile uses `COPY . .`, so excluding local `bin/` and `obj/` prevents stale restore or build output from entering the Cloud Build context:
 
 ```gitignore
+#!include:.gitignore
+.env
+.env.*
+*.pem
+*.key
+temporal.toml
 .git
 .gitignore
 .idea

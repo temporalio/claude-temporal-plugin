@@ -200,6 +200,12 @@ CMD ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/worker.jar"]
 Save the following alongside the Dockerfile as `.gcloudignore` so Cloud Build does not upload local build output or IDE metadata:
 
 ```gitignore
+#!include:.gitignore
+.env
+.env.*
+*.pem
+*.key
+temporal.toml
 .git
 .gitignore
 .idea

@@ -16,7 +16,7 @@ Alias: `ak`
 ```bash
 tcld apikey create --name <name> \
     --description "<description>" \
-    --duration <duration>        # e.g. 24h; ignored if --expiry set; required unless --expiry
+    --duration <duration> > <key_file>  # e.g. 24h; ignored if --expiry set; required unless --expiry
     # --expiry <RFC3339>         # e.g. '2023-11-28T09:23:24-08:00'
     # --request-id <request_id>
 ```
@@ -36,7 +36,7 @@ tcld apikey create \
     --name <name> \
     --description "<description>" \
     --duration <duration> \
-    --service-account-id <service-account-id>
+    --service-account-id <service-account-id> > <key_file>
 ```
 
 ### Get

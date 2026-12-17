@@ -186,6 +186,12 @@ The basic path uses one Worker container. If the user asks for OpenTelemetry exp
 
 ## Step 3: Build and push the image
 
+**Check what will be uploaded first.** A `.gcloudignore` replaces `.gitignore` unless it includes it, so a secret git ignores can still ship. The SDK references' files include it. If the app has no `.gitignore`, delete that `#!include:.gitignore` line, or gcloud fails. Confirm no `.env`, key, or credential file is listed:
+
+```bash
+gcloud meta list-files-for-upload <APP_DIR>
+```
+
 ```bash
 gcloud builds submit \
   <APP_DIR> \

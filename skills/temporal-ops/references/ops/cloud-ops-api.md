@@ -15,7 +15,7 @@ The Cloud Ops API provides programmatic management of Temporal Cloud control pla
 
 PrivateLink / Private Service Connect: configure private DNS for `saas-api.tmprl.cloud` (and `web.saas-api.tmprl.cloud` for the Web UI).
 
-- HTTP API docs: [saas-api.tmprl.cloud/docs/httpapi.html](https://saas-api.tmprl.cloud/docs/httpapi.html#description/introduction)
+- HTTP API docs: [cloud-api.docs.temporal.io/http/](https://cloud-api.docs.temporal.io/http/#description/introduction)
 - gRPC API source: [github.com/temporalio/cloud-api](https://github.com/temporalio/cloud-api/tree/main)
 - gRPC docs on Buf: [buf.build/temporalio/cloud-api](https://buf.build/temporalio/cloud-api/docs/main:temporal.api.cloud.cloudservice.v1#temporal.api.cloud.cloudservice.v1.CloudService)
 

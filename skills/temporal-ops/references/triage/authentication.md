@@ -80,7 +80,7 @@ If an API key fails on the Namespace Endpoint, try Regional before assuming the 
 Per the Cloud troubleshooting note: "Invalid API key errors: Check that you copied the key correctly and that it hasn't been revoked or expired."
 
 - **Key change not yet applied.** A key that was just created or re-enabled can receive `Request unauthorized` until the Namespace endpoint loads it, even after the create or enable finished. Retry with backoff before blaming the key. See [cloud-iam.md → Key changes take effect asynchronously](../ops/cloud-iam.md#key-changes-take-effect-asynchronously).
-- **Key not delivered to the process.** Inside the failing environment (pod/container/host), confirm `TEMPORAL_API_KEY` is set: `env | grep -i TEMPORAL_API_KEY`. A shell-level export on the developer's laptop is not inherited by a container.
+- **Key not delivered to the process.** Inside the failing environment (pod/container/host), confirm `TEMPORAL_API_KEY` is set without printing its value: `[ -n "$TEMPORAL_API_KEY" ] && echo set || echo unset`. A shell-level export on the developer's laptop is not inherited by a container.
 - **Key typo or truncation.** Leading/trailing whitespace, a trailing newline from a copy-paste, or a shell that split the key on whitespace will all produce `UNAUTHENTICATED`.
 - **Key disabled.** A disabled key cannot authenticate — per the Cloud docs: "When disabled, an API key cannot authenticate with Temporal Cloud." Check with `tcld apikey list` or `tcld apikey get --id <apikey_id>`.
 - **Key deleted.** Per the Cloud docs: "Deleting an API key stops it from authenticating with Temporal Cloud."
@@ -94,7 +94,7 @@ Every command here is grounded in `docs/cloud/tcld/apikey.mdx`. The `tcld apikey
 
 ```bash
 # Create
-tcld apikey create --name <name>
+tcld apikey create --name <name> > <key_file>
 # Command and required flag:
 # Optional: --description, --duration, --expiry, --request-id
 #   --description:

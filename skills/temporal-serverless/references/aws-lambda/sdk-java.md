@@ -225,6 +225,7 @@ ls -lh target/<name>.jar
 ## Deploy the Lambda function
 
 ```bash
+# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime java17 \
@@ -234,7 +235,8 @@ aws lambda create-function \
   --zip-file fileb://target/my-worker.jar \
   --timeout 90 \
   --memory-size 1024 \
-  --environment file:///tmp/lambda-env.json
+  --environment file:///dev/stdin \
+  --query FunctionArn --output text
 ```
 
 - `--runtime`: `java17` (or another supported Java version).

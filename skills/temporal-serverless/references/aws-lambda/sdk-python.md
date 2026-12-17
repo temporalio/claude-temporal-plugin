@@ -138,6 +138,7 @@ zip function.zip lambda_function.py my_workflows.py my_activities.py
 ## Deploy the Lambda function
 
 ```bash
+# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime python3.13 \
@@ -146,7 +147,8 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment '{"Variables":{"TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY":"<your-api-key>"}}'
+  --environment file:///dev/stdin \
+  --query FunctionArn --output text
 ```
 
 - `--runtime`: `python3.13` (or another supported Python version).
@@ -158,7 +160,7 @@ aws lambda create-function \
 
 Measured cold starts are ~1s for Python and Java alike (`Init Duration` in the REPORT line).
 
-The `--environment` examples above pass `TEMPORAL_API_KEY` inline for brevity — **that is acceptable for development only.** For production, store the API key (or TLS private key) in AWS Secrets Manager or SSM Parameter Store, grant the *execution* role `secretsmanager:GetSecretValue` (or `ssm:GetParameter`), and load it at cold start before the Worker initializes — for example, at module scope in the handler file, fetch the secret and set `os.environ["TEMPORAL_API_KEY"]` so the serverless Worker package reads it at startup. Do not commit key values into the `--environment` block for production functions.
+The environment block stores `TEMPORAL_API_KEY` as a plain environment variable on the function — **acceptable for development only.** For production, store the API key (or TLS private key) in AWS Secrets Manager or SSM Parameter Store, grant the *execution* role `secretsmanager:GetSecretValue` (or `ssm:GetParameter`), and load it at cold start before the Worker initializes — for example, at module scope in the handler file, fetch the secret and set `os.environ["TEMPORAL_API_KEY"]` so the serverless Worker package reads it at startup. Do not commit key values into the `--environment` block for production functions.
 
 ## Observability
 
