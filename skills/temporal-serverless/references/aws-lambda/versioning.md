@@ -22,7 +22,8 @@ Two things that bite here: the Build ID lives in **three** places that must agre
 ```bash
 aws lambda update-function-code \
   --function-name my-temporal-worker \
-  --zip-file fileb://function.zip
+  --zip-file fileb://function.zip \
+  --query FunctionArn --output text
 ```
 
 **Wait for the update to settle before publishing.** `update-function-code` returns while `LastUpdateStatus` is still `InProgress`, and `publish-version` in that window either fails (`ResourceConflictException`) or, worse, snapshots the *previous* code. Block on the transition:
@@ -42,7 +43,8 @@ For production, create an immutable snapshot of your Lambda code after creating 
 ```bash
 aws lambda publish-version \
   --function-name my-temporal-worker \
-  --description "Build ID build-5"
+  --description "Build ID build-5" \
+  --query FunctionArn --output text
 ```
 
 The command prints the `FunctionArn` for the new version, for example `arn:aws:lambda:us-east-1:123456789012:function:my-temporal-worker:5`. Use this qualified versioned ARN when you create the Worker Deployment Version.

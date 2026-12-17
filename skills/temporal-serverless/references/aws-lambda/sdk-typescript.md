@@ -131,6 +131,7 @@ zip -r function.zip lib/ node_modules/ workflow-bundle.js
 ## Deploy the Lambda function
 
 ```bash
+# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime nodejs22.x \
@@ -139,7 +140,8 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY":"<your-api-key>"}}'
+  --environment file:///dev/stdin \
+  --query FunctionArn --output text
 ```
 
 - `--runtime`: `nodejs22.x` (or another supported Node.js version, 20+).

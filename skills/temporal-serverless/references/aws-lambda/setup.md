@@ -20,12 +20,14 @@ The selected SDK reference links its maintained sample project.
 
 Steps 4–6 and the CLI troubleshooting paths use the `temporal` CLI. Install it and authenticate it to the target Temporal Service before those steps, or commands default to `localhost:7233` and fail against Temporal Cloud. The serverless `worker deployment create-version` subcommand and its `--aws-lambda-*` flags also require a recent CLI build — see "Check the CLI version" in Step 4.
 
-**Authenticate to Temporal Cloud (API key).** Export environment variables (the CLI and the serverless Worker packages both read these):
+**Authenticate to Temporal Cloud (API key).** Never type the key into a command or ask for it in the conversation. The user enters it at a hidden prompt (`read -rs`) in their own terminal.
+
+Export environment variables (the CLI and the serverless Worker packages both read these):
 
 ```bash
 export TEMPORAL_ADDRESS="<namespace_id>.<account_id>.tmprl.cloud:7233"
 export TEMPORAL_NAMESPACE="<namespace_id>.<account_id>"
-export TEMPORAL_API_KEY="<your-api-key>"
+IFS= read -rs TEMPORAL_API_KEY && export TEMPORAL_API_KEY
 ```
 
 or configure a profile and pass `--profile prod` on each command:
@@ -33,7 +35,7 @@ or configure a profile and pass `--profile prod` on each command:
 ```bash
 temporal --profile prod config set --prop address --value "<namespace_id>.<account_id>.tmprl.cloud:7233"
 temporal --profile prod config set --prop namespace --value "<namespace_id>.<account_id>"
-temporal --profile prod config set --prop api_key --value "<your-api-key>"
+(IFS= read -rs key && temporal --profile prod config set --prop api_key --value "$key")
 ```
 
 or configure an environment and pass `--env prod` (or set `TEMPORAL_ENV`):
@@ -41,14 +43,16 @@ or configure an environment and pass `--env prod` (or set `TEMPORAL_ENV`):
 ```bash
 temporal env set --env prod --key address --value "<namespace_id>.<account_id>.tmprl.cloud:7233"
 temporal env set --env prod --key namespace --value "<namespace_id>.<account_id>"
-temporal env set --env prod --key api-key --value "<your-api-key>"
+(IFS= read -rs key && temporal env set --env prod --key api-key --value "$key")
 ```
+
+The parentheses keep `key` out of the user's shell. `temporal` has no standard-input option, so the key is briefly visible in the process list; on a shared machine, say so.
 
 **Do not assume which of the three a user has, and do not migrate them.** `--env` (YAML, `temporal env`) is the long-standing mechanism; `--profile` (TOML, `temporal config`) is newer and the CLI still marks it EXPERIMENTAL. Both are supported — work with whichever is already configured. Read the existing values rather than asking the user to re-enter them:
 
 ```bash
-temporal env get --env prod          # --env mechanism
-temporal config get --prop address   # --profile mechanism
+temporal env get --env prod --key address   # --env mechanism
+temporal config get --prop address          # --profile mechanism
 ```
 
 - For Temporal Cloud the Namespace is the fully-qualified `<namespace_id>.<account_id>`, not the bare name.
@@ -84,7 +88,7 @@ Two `tcld` mechanics worth knowing before you run it in an agent shell:
 ```bash
 export TEMPORAL_ADDRESS="<namespace_id>.<account_id>.tmprl.cloud:7233"
 export TEMPORAL_NAMESPACE="<namespace_id>.<account_id>"
-export TEMPORAL_API_KEY="<created in the Cloud UI>"
+IFS= read -rs TEMPORAL_API_KEY && export TEMPORAL_API_KEY   # paste the key created in the Cloud UI
 ```
 
 Have the user create the key in the Cloud UI, signing in however they normally do, and confirm the address against the endpoint shown on the Namespace page — some Namespaces have regional endpoints that do not follow the pattern above. Never ask them to paste the key into the conversation.
@@ -135,7 +139,7 @@ See the selected SDK reference's **Build and package** section.
 
 **Operator CLI config does not reach the function.** All three CLI mechanisms above — exported `TEMPORAL_*` variables, `--profile`, and `--env` — configure the `temporal` CLI on the operator's machine only. The function reads its own environment, set by the `--environment` block below (or a secret store). A user with a working `--env prod` or `--profile prod` still needs every value written into that block; nothing is inherited. Treat their CLI configuration as the *source* of the values, not a substitute for setting them.
 
-**Resolve the values before building the block, and check they are not empty.** The heredoc below expands shell variables, which hold values only under the env-var mechanism. Under `--env` or `--profile` they are unset, and an unset variable expands to an empty string: the JSON stays valid, `create-function` succeeds, and the function deploys with `"TEMPORAL_ADDRESS":""` — failing at first invocation with a connection error that looks nothing like its cause. Populate them from whichever mechanism the user actually has (`temporal env get --env prod`, `temporal config get --prop address`), then guard:
+**Resolve the values before building the block, and check they are not empty.** The command below expands shell variables, which hold values only under the env-var mechanism. Under `--env` or `--profile` they are unset, and an unset variable expands to an empty string: the JSON stays valid, `create-function` succeeds, and the function deploys with `"TEMPORAL_ADDRESS":""` — failing at first invocation with a connection error that looks nothing like its cause. Populate them from whichever mechanism the user actually has (`temporal env get --env prod --key address`, `temporal config get --prop address`), then guard:
 
 ```bash
 : "${TEMPORAL_ADDRESS:?resolve this before deploying}"
@@ -143,18 +147,15 @@ See the selected SDK reference's **Build and package** section.
 : "${TEMPORAL_API_KEY:?resolve this before deploying}"
 ```
 
-**Pass the API key through a file or shell variable, not inline in the shell history.** Building the `--environment` block inline puts the API key into shell history and into any command echo. Reference it from the environment and pass the block via a file instead:
+**Keep the API key out of commands, files, and output.** Pipe the block in from shell variables, and print only the ARN. Without `--query`, `create-function` echoes every environment variable back:
 
 ```bash
-cat > /tmp/lambda-env.json <<EOF
-{"Variables":{"HOME":"/tmp",
-  "TEMPORAL_ADDRESS":"${TEMPORAL_ADDRESS}",
-  "TEMPORAL_NAMESPACE":"${TEMPORAL_NAMESPACE}",
-  "TEMPORAL_API_KEY":"${TEMPORAL_API_KEY}"}}
-EOF
-aws lambda create-function ... --environment file:///tmp/lambda-env.json
-rm /tmp/lambda-env.json
+printf '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"%s","TEMPORAL_NAMESPACE":"%s","TEMPORAL_API_KEY":"%s"}}' \
+  "$TEMPORAL_ADDRESS" "$TEMPORAL_NAMESPACE" "$TEMPORAL_API_KEY" \
+  | aws lambda create-function ... --environment file:///dev/stdin --query FunctionArn --output text
 ```
+
+Add `--query FunctionArn --output text` to every command that returns the function's configuration: `update-function-code`, `update-function-configuration`, and `publish-version`.
 
 This is still a plaintext env var on the function — acceptable for a development walkthrough only, and only if you say so explicitly. See "Environment variables" below for the production pattern.
 

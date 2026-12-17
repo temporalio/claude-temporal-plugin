@@ -142,6 +142,7 @@ A typical Go Worker zip lands around 10–15 MB, well under the 50 MB direct-upl
 ## Deploy the Lambda function
 
 ```bash
+# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime provided.al2023 \
@@ -150,7 +151,8 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY":"<your-api-key>"}}'
+  --environment file:///dev/stdin \
+  --query FunctionArn --output text
 ```
 
 - `--runtime`: `provided.al2023` for custom Go binaries.

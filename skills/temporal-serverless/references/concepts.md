@@ -9,9 +9,11 @@
 
 **GCP Cloud Run — Public Preview.** Open to all Temporal Cloud customers with a GCP-hosted Namespace. There is no access request, support ticket, or manual toggle to enable: select GCP Cloud Run as the compute provider and proceed. Never route a user to support to "get access" for Cloud Run either.
 
-These are the two compute providers this skill supports. Do not adapt either provider's material to another provider. For provider-specific execution models, scaling behavior, lifecycle, and limits, read [AWS Lambda constraints](aws-lambda/constraints.md) or [GCP Cloud Run constraints](gcp-cloud-run/constraints.md).
+**Modal — Pre-release.** Python SDK only, Temporal Cloud only. Enablement and prerequisites are in `modal/setup.md`; do not infer access from this overview.
 
-Public Preview is not General Availability. APIs are still evolving and may be subject to backwards-incompatible changes between versions — pin SDK and CLI versions for anything long-lived, and read the installed package's real API surface rather than writing from memory.
+These are the compute providers this skill supports. Do not adapt one provider's material to another provider. For provider-specific execution models, scaling behavior, lifecycle, and limits, read [AWS Lambda constraints](aws-lambda/constraints.md), [GCP Cloud Run constraints](gcp-cloud-run/constraints.md), or [Modal constraints](modal/constraints.md).
+
+Public Preview and pre-release are not General Availability. APIs are still evolving and may be subject to backwards-incompatible changes between versions — pin SDK and CLI versions for anything long-lived, and read the installed package's real API surface rather than writing from memory.
 
 ### What is a Serverless Worker?
 
@@ -25,6 +27,8 @@ For example, an AWS Lambda compute provider includes the Lambda function ARN and
 
 A GCP Cloud Run compute provider names the Worker Pool and the invoker service account that Temporal impersonates to resize it.
 
+A Modal compute provider names the App, Function, and environment, and the Modal workspace whose OAuth connection Temporal uses to spawn the Function.
+
 Compute providers are only needed for Serverless Workers. Traditional long-lived Workers do not require a compute provider because the Worker process lifecycle is not managed by the Temporal server.
 
 #### Supported providers
@@ -34,6 +38,7 @@ Compute providers are only needed for Serverless Workers. Traditional long-lived
 |---|---|
 | AWS Lambda | Temporal assumes an IAM role in your AWS account to invoke a Lambda function. |
 | GCP Cloud Run | Temporal impersonates an invoker service account in your GCP project to resize a Cloud Run Worker Pool. |
+| Modal | Temporal uses your Temporal Cloud account's OAuth connection to a Modal workspace to spawn a Modal Function. |
 
 ### Worker Versioning
 

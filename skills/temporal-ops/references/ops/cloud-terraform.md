@@ -294,20 +294,29 @@ resource "temporalcloud_apikey" "global_apikey" {
 }
 ```
 
-To access the API Key token, create an output:
+Write the API Key token straight to the secret store the workers read from, not to a Terraform output. For example, with AWS Secrets Manager:
 
 ```hcl
-output "apikey_token" {
-  value     = temporalcloud_apikey.global_apikey.token
-  sensitive = true
+resource "aws_secretsmanager_secret" "temporal_apikey" {
+  name = "<secret_name>"
+}
+
+resource "aws_secretsmanager_secret_version" "temporal_apikey" {
+  secret_id     = aws_secretsmanager_secret.temporal_apikey.id
+  secret_string = temporalcloud_apikey.global_apikey.token
 }
 ```
 
-Retrieve the token:
+Other stores take the token the same way, set on the resource's value argument:
 
-```bash
-terraform output -json apikey_token
-```
+| Store | Resource | Argument |
+|---|---|---|
+| Google Secret Manager | `google_secret_manager_secret_version` | `secret_data` |
+| Azure Key Vault | `azurerm_key_vault_secret` | `value` |
+| HashiCorp Vault (KV v2) | `vault_kv_secret_v2` | `data_json` |
+| Kubernetes Secret | `kubernetes_secret` | `data` |
+
+The token is still stored in the Terraform state, so keep the state in an encrypted backend with restricted access.
 
 ### Update
 

@@ -132,6 +132,12 @@ ENTRYPOINT ["/worker"]
 Place this `.gcloudignore` beside the Dockerfile so build context does not include local binaries or repository metadata:
 
 ```gitignore
+#!include:.gitignore
+.env
+.env.*
+*.pem
+*.key
+temporal.toml
 .git
 .gitignore
 .idea
