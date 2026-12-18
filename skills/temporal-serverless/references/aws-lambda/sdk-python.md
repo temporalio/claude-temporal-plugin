@@ -45,11 +45,19 @@ Or set a Worker-level default with `default_versioning_behavior` in the worker c
 Use the Python SDK's `lambda_worker` contrib package.
 
 ```python
+import os
+
+import boto3
 from temporalio.common import WorkerDeploymentVersion
 from temporalio.contrib.aws.lambda_worker import LambdaWorkerConfig, run_worker
 
 from my_workflows import MyWorkflow
 from my_activities import my_activity
+
+# Load the API key at cold start, before run_worker reads the environment.
+os.environ["TEMPORAL_API_KEY"] = boto3.client("secretsmanager").get_secret_value(
+    SecretId=os.environ["TEMPORAL_API_KEY_SECRET_ARN"]
+)["SecretString"]
 
 
 def configure(config: LambdaWorkerConfig) -> None:
@@ -138,7 +146,6 @@ zip function.zip lambda_function.py my_workflows.py my_activities.py
 ## Deploy the Lambda function
 
 ```bash
-# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime python3.13 \
@@ -147,7 +154,7 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment file:///dev/stdin \
+  --environment '{"Variables":{"TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY_SECRET_ARN":"<SECRET_ARN>"}}' \
   --query FunctionArn --output text
 ```
 
@@ -160,7 +167,7 @@ aws lambda create-function \
 
 Measured cold starts are ~1s for Python and Java alike (`Init Duration` in the REPORT line).
 
-The environment block stores `TEMPORAL_API_KEY` as a plain environment variable on the function — **acceptable for development only.** For production, store the API key (or TLS private key) in AWS Secrets Manager or SSM Parameter Store, grant the *execution* role `secretsmanager:GetSecretValue` (or `ssm:GetParameter`), and load it at cold start before the Worker initializes — for example, at module scope in the handler file, fetch the secret and set `os.environ["TEMPORAL_API_KEY"]` so the serverless Worker package reads it at startup. Do not commit key values into the `--environment` block for production functions.
+`boto3` ships with the Lambda Python runtime; do not package it.
 
 ## Observability
 

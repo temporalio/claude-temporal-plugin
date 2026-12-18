@@ -90,6 +90,7 @@ import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import io.temporal.aws.lambda.LambdaWorker;
 import io.temporal.common.WorkerDeploymentVersion;
+import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient;
 
 public final class LambdaFunction implements RequestHandler<Object, Void> {
 
@@ -100,6 +101,13 @@ public final class LambdaFunction implements RequestHandler<Object, Void> {
       LambdaWorker.define(
           new WorkerDeploymentVersion("my-app", "build-1"),
           builder -> {
+            // Java cannot set environment variables, so pass the key to the client directly.
+            String apiKey;
+            try (SecretsManagerClient sm = SecretsManagerClient.create()) {
+              apiKey = sm.getSecretValue(r -> r.secretId(System.getenv("TEMPORAL_API_KEY_SECRET_ARN")))
+                  .secretString();
+            }
+            builder.getWorkflowServiceStubsOptionsBuilder().addApiKey(() -> apiKey).setEnableHttps(true);
             builder.setTaskQueue("my-task-queue");
             builder.registerWorkflowImplementationTypes(MyWorkflowImpl.class);
             builder.registerActivitiesImplementations(new MyActivitiesImpl());
@@ -111,6 +119,8 @@ public final class LambdaFunction implements RequestHandler<Object, Void> {
   }
 }
 ```
+
+Add `software.amazon.awssdk:secretsmanager` to the shaded jar.
 
 The entry point is `define` (or `newHandler` for pre-built options) — not a "run"-shaped name like the other SDKs use. Temporal's [sample handler](https://github.com/temporalio/samples-java/blob/main/lambda-worker/worker/src/main/java/io/temporal/samples/lambdaworker/LambdaFunction.java) is the reference implementation.
 
@@ -225,7 +235,6 @@ ls -lh target/<name>.jar
 ## Deploy the Lambda function
 
 ```bash
-# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime java17 \
@@ -235,7 +244,7 @@ aws lambda create-function \
   --zip-file fileb://target/my-worker.jar \
   --timeout 90 \
   --memory-size 1024 \
-  --environment file:///dev/stdin \
+  --environment '{"Variables":{"TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY_SECRET_ARN":"<SECRET_ARN>"}}' \
   --query FunctionArn --output text
 ```
 

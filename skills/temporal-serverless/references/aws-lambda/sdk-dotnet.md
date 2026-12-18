@@ -58,16 +58,28 @@ A plain class exposes an async method that delegates to the handler returned by 
 namespace MyCompany.Temporal.Worker;
 
 using Amazon.Lambda.Core;
+using Amazon.SecretsManager;
+using Amazon.SecretsManager.Model;
+using Temporalio.Client;
 using Temporalio.Common;
 using Temporalio.Extensions.Aws.Lambda;
 
 public class LambdaFunction
 {
+    // Fetched once per cold start.
+    private static readonly Lazy<Task<string>> ApiKey = new(async () =>
+        (await new AmazonSecretsManagerClient().GetSecretValueAsync(new GetSecretValueRequest
+        {
+            SecretId = Environment.GetEnvironmentVariable("TEMPORAL_API_KEY_SECRET_ARN"),
+        })).SecretString);
+
     private static readonly Func<object?, ILambdaContext, Task> WorkerHandler =
         TemporalLambdaWorker.CreateHandler(
             new WorkerDeploymentVersion("my-app", "build-1"),
-            config =>
+            async config =>
             {
+                config.ClientOptions.ApiKey = await ApiKey.Value;
+                config.ClientOptions.Tls ??= new TlsOptions();
                 config.WorkerOptions.TaskQueue =
                     Environment.GetEnvironmentVariable("TEMPORAL_TASK_QUEUE") ?? "my-task-queue";
                 config.WorkerOptions
@@ -79,6 +91,8 @@ public class LambdaFunction
         WorkerHandler(input, context);
 }
 ```
+
+Add the AWS SDK: `dotnet add package AWSSDK.SecretsManager`.
 
 Registrations go through `config.WorkerOptions`, an ordinary `TemporalWorkerOptions` — the same API a long-lived Worker uses. Use the `Func<TemporalLambdaWorkerOptions, Task>` overload when setup must await.
 
@@ -124,7 +138,7 @@ Loaded automatically from environment variables and an optional TOML config file
 2. `temporal.toml` in the Lambda task root (typically `/var/task`).
 3. `temporal.toml` in the current working directory.
 
-When using `temporal.toml`, copy it into the publish directory before zipping so it lands in the task root. Keep the API key in `TEMPORAL_API_KEY` rather than in the file; supplying an API key enables TLS automatically.
+When using `temporal.toml`, copy it into the publish directory before zipping so it lands in the task root. Keep the API key out of the file; load it from Secrets Manager (→ Handler example); supplying an API key enables TLS automatically.
 
 **TLS caveat specific to .NET — set `SSL_CERT_FILE` or the first invocation fails.** AWS's .NET 8 Lambda images force-override `SSL_CERT_FILE`, which prevents the SDK's Rust core from loading system root CAs. Set it explicitly on the function:
 
@@ -176,7 +190,6 @@ Keep the native-library check before zipping. `--self-contained false` is correc
 ## Deploy the Lambda function
 
 ```bash
-# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime dotnet8 \
@@ -186,19 +199,11 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment file:///dev/stdin \
+  --environment '{"Variables":{"TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY_SECRET_ARN":"<SECRET_ARN>","SSL_CERT_FILE":"/etc/pki/tls/certs/ca-bundle.crt"}}' \
   --query FunctionArn --output text
 ```
 
-**The environment block for .NET must include `SSL_CERT_FILE`.** Add it to the `printf` from `setup.md`, Step 2:
-
-```bash
-printf '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"%s","TEMPORAL_NAMESPACE":"%s","TEMPORAL_API_KEY":"%s","SSL_CERT_FILE":"/etc/pki/tls/certs/ca-bundle.crt"}}' \
-  "$TEMPORAL_ADDRESS" "$TEMPORAL_NAMESPACE" "$TEMPORAL_API_KEY" \
-  | aws lambda create-function ...   # the command above
-```
-
-Without it the **first invocation fails**, the Task Queue is never bound, and the Worker is never invoked again. AWS's .NET 8 Lambda images force-override `SSL_CERT_FILE`, which stops the SDK's Rust core from loading system root CAs. `/etc/ssl/certs/ca-certificates.crt` also works; try the other if one fails. This is server-certificate verification, unrelated to your API key. → `diagnostics.md`.
+**The environment block for .NET must include `SSL_CERT_FILE`.** Without it the **first invocation fails**, the Task Queue is never bound, and the Worker is never invoked again. AWS's .NET 8 Lambda images force-override `SSL_CERT_FILE`, which stops the SDK's Rust core from loading system root CAs. `/etc/ssl/certs/ca-certificates.crt` also works; try the other if one fails. This is server-certificate verification, unrelated to your API key. → `diagnostics.md`.
 
 - `--runtime`: `dotnet8` for a `net8.0` build.
 - `--handler`: **`ASSEMBLY::NAMESPACE.TYPE::METHOD` — three colon-separated parts.** Getting this wrong presents as a handler-not-found error at first invocation.
