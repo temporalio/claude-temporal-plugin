@@ -47,12 +47,35 @@ Use the Go SDK's `lambdaworker` package.
 package main
 
 import (
+    "context"
+    "os"
+
+    "github.com/aws/aws-sdk-go-v2/aws"
+    "github.com/aws/aws-sdk-go-v2/config"
+    "github.com/aws/aws-sdk-go-v2/service/secretsmanager"
     lambdaworker "go.temporal.io/sdk/contrib/aws/lambdaworker"
     "go.temporal.io/sdk/worker"
     "go.temporal.io/sdk/workflow"
 )
 
+// loadAPIKey runs at cold start, before RunWorker reads the environment.
+func loadAPIKey() {
+    ctx := context.Background()
+    cfg, err := config.LoadDefaultConfig(ctx)
+    if err != nil {
+        panic(err)
+    }
+    out, err := secretsmanager.NewFromConfig(cfg).GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{
+        SecretId: aws.String(os.Getenv("TEMPORAL_API_KEY_SECRET_ARN")),
+    })
+    if err != nil {
+        panic(err)
+    }
+    os.Setenv("TEMPORAL_API_KEY", aws.ToString(out.SecretString))
+}
+
 func main() {
+    loadAPIKey()
     lambdaworker.RunWorker(worker.WorkerDeploymentVersion{
         DeploymentName: "my-app",
         BuildID:        "build-1",
@@ -68,6 +91,8 @@ func main() {
     })
 }
 ```
+
+Add the AWS SDK: `go get github.com/aws/aws-sdk-go-v2/config github.com/aws/aws-sdk-go-v2/service/secretsmanager`.
 
 ## Lambda-tuned defaults
 
@@ -142,7 +167,6 @@ A typical Go Worker zip lands around 10–15 MB, well under the 50 MB direct-upl
 ## Deploy the Lambda function
 
 ```bash
-# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime provided.al2023 \
@@ -151,7 +175,7 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment file:///dev/stdin \
+  --environment '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY_SECRET_ARN":"<SECRET_ARN>"}}' \
   --query FunctionArn --output text
 ```
 

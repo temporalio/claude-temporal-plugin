@@ -61,18 +61,33 @@ Access via: `config.workerOptions.workerDeploymentOptions!.defaultVersioningBeha
 Use the `@temporalio/lambda-worker` package.
 
 ```typescript
+import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { runWorker } from '@temporalio/lambda-worker';
 import * as activities from './activities';
 
-export const handler = runWorker({ deploymentName: 'my-app', buildId: 'build-1' }, (config) => {
-  config.workerOptions.taskQueue = 'my-task-queue';
-  config.workerOptions.workflowBundle = {
-    codePath: require.resolve('./workflow-bundle.js'),
-  };
-  config.workerOptions.activities = activities;
-  config.workerOptions.workerDeploymentOptions!.defaultVersioningBehavior = 'PINNED';
-});
+let worker: ReturnType<typeof runWorker> | undefined;
+
+export const handler: ReturnType<typeof runWorker> = async (event, context) => {
+  // runWorker reads the environment when called, so load the API key first (once per cold start).
+  if (!worker) {
+    const secret = await new SecretsManagerClient({}).send(
+      new GetSecretValueCommand({ SecretId: process.env.TEMPORAL_API_KEY_SECRET_ARN })
+    );
+    process.env.TEMPORAL_API_KEY = secret.SecretString;
+    worker = runWorker({ deploymentName: 'my-app', buildId: 'build-1' }, (config) => {
+      config.workerOptions.taskQueue = 'my-task-queue';
+      config.workerOptions.workflowBundle = {
+        codePath: require.resolve('./workflow-bundle.js'),
+      };
+      config.workerOptions.activities = activities;
+      config.workerOptions.workerDeploymentOptions!.defaultVersioningBehavior = 'PINNED';
+    });
+  }
+  return worker(event, context);
+};
 ```
+
+The Node.js Lambda runtime provides `@aws-sdk/client-secrets-manager`. Install it with `npm install -D` so it stays out of `function.zip`.
 
 Use `workflowBundle` with pre-bundled code instead of `workflowsPath` to avoid webpack bundling overhead on Lambda cold starts.
 
@@ -131,7 +146,6 @@ zip -r function.zip lib/ node_modules/ workflow-bundle.js
 ## Deploy the Lambda function
 
 ```bash
-# Pipe the environment block in (setup.md, Step 2); never type the key here.
 aws lambda create-function \
   --function-name my-temporal-worker \
   --runtime nodejs22.x \
@@ -140,7 +154,7 @@ aws lambda create-function \
   --zip-file fileb://function.zip \
   --timeout 600 \
   --memory-size 256 \
-  --environment file:///dev/stdin \
+  --environment '{"Variables":{"HOME":"/tmp","TEMPORAL_ADDRESS":"<your-temporal-address>:7233","TEMPORAL_NAMESPACE":"<your-namespace>","TEMPORAL_API_KEY_SECRET_ARN":"<SECRET_ARN>"}}' \
   --query FunctionArn --output text
 ```
 

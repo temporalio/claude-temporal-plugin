@@ -10,7 +10,8 @@ The identity whose credentials run the `aws`/CloudFormation commands (local prof
 | Deployment step | Operator actions required |
 |---|---|
 | Deploy / update the Lambda (`setup.md`, Step 2) | `lambda:CreateFunction`, `lambda:UpdateFunctionCode`, `lambda:GetFunction`, `lambda:PublishVersion`, `lambda:InvokeFunction`, and **`iam:PassRole`** on the execution role. |
-| Create the execution role directly (if not using CloudFormation) | `iam:CreateRole`, `iam:AttachRolePolicy`. |
+| Store the API key (`setup.md`, Step 2) | `secretsmanager:CreateSecret`. |
+| Create the execution role directly (if not using CloudFormation) | `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:PutRolePolicy`. |
 | Create the invocation role via CloudFormation (Step 3) | `cloudformation:CreateStack`, `cloudformation:DescribeStacks`, plus IAM write (`iam:CreateRole`, `iam:PutRolePolicy`/`iam:AttachRolePolicy`, `iam:GetRole`, `iam:DeleteRole` for rollback) — hence `--capabilities CAPABILITY_NAMED_IAM`. |
 | Read Worker logs (`setup.md` verify + `diagnostics.md`) | `logs:FilterLogEvents`, `logs:GetLogEvents`, `logs:DescribeLogGroups`, `logs:DescribeLogStreams`. |
 
@@ -90,9 +91,25 @@ If the organization wraps credentials in its own tool (`aws-vault`, `granted`/`a
 
 **Never run `aws configure`/`aws configure sso` interactively, and never ask the user to paste access keys or session tokens into the conversation** — the wizards block an agent shell on stdin, and pasted keys land in the transcript and shell history. If neither login command applies, ask the user to configure a profile or export credentials in their own shell, then tell you when to re-run the preflight.
 
+### Check that the account lets Temporal Cloud assume a role
+
+Temporal Cloud only. A resource control policy (RCP) that denies outside principals blocks Temporal's `sts:AssumeRole`, however the trust policy is set. It only shows up when the Worker Deployment Version is validated, as access denied.
+
+Every AWS project account has such an RCP. These are accounts created through "Sign up for AWS (new)" with Google, GitHub or Builder ID, and they're listed under **Projects** at `https://settings.aws.com`. Before creating anything, ask whether the target account is one. If it is and its RCP hasn't been edited, don't deploy to it. Offer these options:
+
+1. Use a different account that isn't a project account.
+2. Have the owner upgrade to the Paid Plan and activate advanced features. Both steps are irreversible, and activation removes the spend limit. Then, from the organization's management account (AWS Settings → **Projects** → **Manage policies**), the owner edits `ManagedAccountResourceControlPolicy`, adding the [trust policy principal](#trust-policy-principals) account IDs as `aws:PrincipalAccount` in the `StringNotEqualsIfExists` condition of `DenyAnyoneOutsideMyOrgAndAWS`.
+
 ## Execution role
 
 The Lambda execution role grants the function permission to run. It is trusted by `lambda.amazonaws.com` and must have at least the `AWSLambdaBasicExecutionRole` managed policy attached (which includes the CloudWatch Logs permissions the Worker needs). This is separate from the Temporal invocation role below. Pass its ARN as `--role` when you create the function (`setup.md`, Step 2).
+
+It also needs to read the API key secret, and only that secret:
+
+```bash
+aws iam put-role-policy --role-name <EXECUTION_ROLE_NAME> --policy-name read-temporal-api-key \
+  --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"secretsmanager:GetSecretValue\",\"Resource\":\"$SECRET_ARN\"}]}"
+```
 
 ## Step 3: Configure IAM for Temporal invocation
 
@@ -138,9 +155,18 @@ Then pick a path — **prefer reuse over a parallel role.** The invocation role 
 | Situation | Action |
 |---|---|
 | No role, no stack | Create the stack as documented below. |
-| A stack owns the role, and this deployment is a legitimate addition | **Update that stack**, adding your function's ARNs to `LambdaFunctionARNs` (`aws cloudformation update-stack` with the full comma-separated list — CloudFormation replaces the list, it does not merge). Reuse its `RoleARN` output. Do not create a second role. |
+| A stack owns the role, and this deployment is a legitimate addition | **Update that stack**, adding your function's ARNs to `LambdaFunctionARNs` (`aws cloudformation update-stack` with the full comma-separated list — CloudFormation replaces the list, it does not merge). Reuse its `RoleARN` output and External ID (below). Do not create a second role. |
 | A stack owns the role but is someone else's infrastructure you must not touch | Create a *separate* stack with an explicit distinct `RoleName` (for example `Temporal-Cloud-Serverless-Worker-<purpose>`) and say why in your summary. Two roles is the fallback, not the default. |
 | The role exists but no stack owns it (orphaned or hand-created) | Do not delete it blind. Either reuse it after confirming its trust policy and permissions, or create a new stack with a distinct `RoleName`. Ask the user before removing an unowned IAM role. |
+
+**Reusing a role means reusing its External ID.** Every version registered against the role sends that value, so a new one locks them all out. When adding or removing ARNs, run `update-stack --use-previous-template` with `UsePreviousValue=true` for `AssumeRoleExternalId` and `RoleName`; change only `LambdaFunctionARNs`. Read the value for `create-version` from the stack; never generate one:
+
+```bash
+EXTERNAL_ID=$(aws cloudformation describe-stacks --stack-name <STACK_NAME> --region <AWS_REGION> \
+  --query 'Stacks[0].Parameters[?ParameterKey==`AssumeRoleExternalId`].ParameterValue' --output text)
+```
+
+For a role no stack owns, it is the trust policy's `sts:ExternalId` condition.
 
 **Recovering from a rolled-back stack.** A stack in `ROLLBACK_COMPLETE` cannot be updated or re-created under the same name — delete it first, then create again with corrected parameters. Read the actual cause before changing anything:
 
@@ -199,7 +225,7 @@ Notes on the parameters above:
 
 - **Set `RoleName` explicitly** rather than relying on the default, so the name reflects this deployment and does not collide with an existing one (see the collision check above).
 - **`LambdaFunctionARNs` is a `CommaDelimitedList`.** The `'"a,b"'` quoting is required: the AWS CLI's `ParameterKey=,ParameterValue=` shorthand otherwise reads the embedded comma as the start of a new key. Keep the literal double quotes inside the single quotes.
-- **Generate the External ID rather than choosing a memorable string** — it is a confused-deputy guard. The template accepts 5–45 characters matching `[a-zA-Z0-9_+=,.@-]*`. Record it: you need the identical value when registering the Worker Deployment Version, and it is not recoverable from the version afterward.
+- **Generate the External ID rather than choosing a memorable string** — it is a confused-deputy guard. The template accepts 5–45 characters matching `[a-zA-Z0-9_+=,.@-]*`. Record it: you need the identical value when registering the Worker Deployment Version. The version does not show it afterward; the stack's parameters do.
   ```bash
   EXTERNAL_ID=$(openssl rand -hex 16)
   ```
